@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>原神抽卡模拟器 & AI助手</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;font-family:system-ui, "微软雅黑", sans-serif;}
+body{background:#0c0f17;color:#e6e9ef;min-height:100vh;padding:20px;}
+.container{max-width:920px;margin:0 auto;}
+
+/* 抽卡区域 */
+.gacha-section{
+  background:#1e293b;border-radius:14px;padding:24px;margin-bottom:30px;
+}
+.gacha-title{
+  text-align:center;font-size:22px;color:#ffd700;margin-bottom:16px;
+}
+.gacha-btn-group{
+  display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-bottom:20px;
+}
+.gacha-btn{
+  padding:10px 16px;border:none;border-radius:10px;font-weight:bold;cursor:pointer;font-size:14px;
+  transition:transform 0.2s;
+}
+.gacha-btn:hover{transform:scale(1.03);}
+.btn-single{background:#0ea5e9;color:white;}
+.btn-ten{background:#8b5cf6;color:white;}
+.btn-history{background:#f59e0b;color:white;}
+.btn-clear{background:#64748b;color:white;}
+.btn-launch{background:#ec499c;color:white;}
+.btn-official{background:#0284c7;color:white;}
+
+.count-info{
+  text-align:center;color:#94a3b8;margin-bottom:16px;font-size:14px;
+}
+.count-info b{color:#ffd700;margin:0 6px;}
+
+.pool{
+  display:grid;grid-template-columns:repeat(5,1fr);gap:12px;
+}
+.item{
+  position:relative;aspect-ratio:1;background:#1a2234;border-radius:12px;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  font-weight:bold;font-size:14px;color:white;
+  opacity:0;transform:translateY(20px);
+  transition:all 0.4s cubic-bezier(0.34,1.56,0.64,1);
+  overflow:hidden;
+}
+.item.show{opacity:1;transform:translateY(0);}
+.item.star3{background:#475569;}
+.item.star4{
+  background:linear-gradient(45deg, #7c3aed, #a78bfa);
+  box-shadow:0 0 18px rgba(168, 85, 247, 0.6);
+}
+.item.star5{
+  background:linear-gradient(45deg, #ff9f00, #ff4500);
+  box-shadow:0 0 24px rgba(255, 159, 0, 0.8);
+  animation: star5glow 1.2s infinite alternate ease-in-out;
+}
+@keyframes star5glow{
+  from{box-shadow:0 0 20px rgba(255, 193, 7, 0.6);}
+  to{box-shadow:0 0 30px rgba(255, 193, 7, 1);}
+}
+.star-text{font-size:16px;margin-bottom:4px;}
+.name{font-size:14px;text-align:center;}
+
+/* AI聊天区域 */
+.ai-section{
+  background:#1e293b;border-radius:14px;padding:24px;
+}
+.ai-title{
+  font-size:22px;color:#ffd700;margin-bottom:16px;text-align:center;
+}
+.chat-box{
+  background:#1a2234;border-radius:12px;padding:14px;height:360px;overflow-y:auto;margin-bottom:12px;
+}
+.msg{margin:8px 0;padding:10px 14px;border-radius:10px;max-width:82%;line-height:1.4;}
+.msg.user{background:#0284c7;color:white;margin-left:auto;}
+.msg.ai{background:#334155;color:white;margin-right:auto;}
+.msg.system{background:#4f46e5;color:white;margin:10px auto;text-align:center;}
+
+#prompt{
+  width:100%;padding:12px;border-radius:10px;border:none;
+  background:#273449;color:white;font-size:15px;outline:none;margin-bottom:12px;
+}
+
+.quick-group{
+  display:flex;gap:8px;flex-wrap:wrap;justify-content:center;
+}
+.quick-btn{
+  padding:6px 12px;background:#273449;color:#e6e9ef;
+  border:1px solid #475569;border-radius:8px;font-size:13px;cursor:pointer;
+}
+.quick-btn:hover{border-color:#8b5cf6;background:#334155;}
+
+/* 抽卡记录弹窗 */
+.modal{
+  position:fixed;inset:0;background:rgba(0,0,0,.85);
+  display:none;align-items:center;justify-content:center;
+  z-index:999;padding:20px;
+}
+.modal.show{display:flex;}
+.modal-box{
+  background:#1e293b;width:100%;max-width:800px;
+  border-radius:16px;padding:20px;max-height:90vh;
+  display:flex;flex-direction:column;
+}
+.modal-header{
+  display:flex;justify-content:space-between;align-items:center;
+  margin-bottom:16px;
+}
+.modal-title{font-size:20px;color:#ffd700;font-weight:bold;}
+.modal-close{
+  background:#ef4444;color:white;border:none;
+  padding:6px 14px;border-radius:8px;cursor:pointer;
+}
+.modal-content{
+  flex:1;overflow-y:auto;
+}
+.history-item-modal{
+  background:#273449;padding:10px 12px;border-radius:10px;margin-bottom:8px;font-size:14px;
+}
+</style>
+</head>
+<body>
+
+<div class="container">
+  <!-- 抽卡区域 -->
+  <div class="gacha-section">
+    <div class="gacha-title">原神抽卡模拟器</div>
+    <div class="gacha-btn-group">
+      <button class="gacha-btn btn-single" onclick="drawSingle()">单抽</button>
+      <button class="gacha-btn btn-ten" onclick="drawTen()">十连抽</button>
+      <button class="gacha-btn btn-history" onclick="openHistory()">抽卡记录</button>
+      <button class="gacha-btn btn-clear" onclick="clearAllData()">清空记录</button>
+      <button class="gacha-btn btn-launch" onclick="launchGenshin()">启动原神</button>
+      <button class="gacha-btn btn-official" onclick="openOfficial()">原神官网</button>
+    </div>
+    <div class="count-info">
+      已抽：<b id="totalCount">0</b> 抽｜五星：<b id="fiveCount">0</b>｜四星：<b id="fourCount">0</b>
+    </div>
+    <div id="result" class="pool"></div>
+  </div>
+
+  <!-- AI聊天区域 -->
+  <div class="ai-section">
+    <div class="ai-title">原神AI助手</div>
+    <div class="chat-box" id="chat-box"></div>
+    <input id="prompt" placeholder="输入问题，按回车发送…" onkeydown="if(event.key==='Enter')sendAI()">
+    <div class="quick-group">
+      <button class="quick-btn" onclick="sendQuick('神里绫华的狗是什么梗')">神里绫华的狗</button>
+      <button class="quick-btn" onclick="sendQuick('抽卡怎么容易出金')">抽卡出金技巧</button>
+      <button class="quick-btn" onclick="sendQuick('钟离为什么是人权卡')">钟离人权卡</button>
+      <button class="quick-btn" onclick="sendQuick('万叶强度怎么样')">万叶强度</button>
+      <button class="quick-btn" onclick="sendQuick('雷电将军为什么叫煮饭婆')">煮饭婆梗</button>
+      <button class="quick-btn" onclick="sendQuick('胡桃配队推荐')">胡桃配队</button>
+      <button class="quick-btn" onclick="sendQuick('芙宁娜怎么玩')">芙宁娜玩法</button>
+      <button class="quick-btn" onclick="sendQuick('原神萌新入门攻略')">萌新入门</button>
+    </div>
+  </div>
+</div>
+
+<!-- 抽卡记录弹窗 -->
+<div class="modal" id="historyModal">
+  <div class="modal-box">
+    <div class="modal-header">
+      <div class="modal-title">抽卡记录</div>
+      <button class="modal-close" onclick="closeHistory()">关闭</button>
+    </div>
+    <div class="count-info" style="margin:0 0 12px;">
+      总抽数：<b id="modalTotal">0</b>｜五星：<b id="modalFive">0</b>｜四星：<b id="modalFour">0</b>
+    </div>
+    <div class="modal-content" id="historyContent"></div>
+  </div>
+</div>
+
+<script>
+// 角色台词库
+const characterData = {
+  star5: [
+    { name: "钟离", voice: "欲买桂花同载酒，终不似，少年游。旅途漫漫，若你需要相助，随时唤我。" },
+    { name: "枫原万叶", voice: "风起之时，便是思绪飘荡之际。愿与你一同，遍历世间风景。" },
+    { name: "胡桃", voice: "太阳出来我晒太阳，月亮出来我晒月亮咯~旅行者，要不要和我一起探讨生死之道呀？" },
+    { name: "神里绫华", voice: "霜雪纷纷，不染尘心。旅行者，能与你相识，是绫华之幸。" },
+    { name: "雷电将军", voice: "此身，是永恒不动的守护者。唯有永恒，才是唯一的真理。" },
+    { name: "甘雨", voice: "璃月的和平，需要有人默默守护。往后的日子，也请多多指教了，旅行者。" },
+    { name: "达达利亚", voice: "战斗才是最好的修行！旅行者，期待与你并肩作战的时刻！" },
+    { name: "夜兰", voice: "情报是最锋利的武器，你的行踪，我可是了如指掌哦。" },
+    { name: "芙宁娜", voice: "掌声与欢呼在哪里？本神明的登场，自然要万众瞩目！" },
+    { name: "那维莱特", voice: "世间万物，皆循法理。旅行者，愿与你一同见证枫丹的未来。" },
+    { name: "阿蕾奇诺", voice: "火焰会焚烧一切虚妄，在绝对的力量面前，无需多余的言语。" },
+    { name: "艾尔海森", voice: "思考是解决问题的唯一途径，多余的情绪毫无意义。" },
+    { name: "赛诺", voice: "大风纪官的职责，是维护教令院的秩序。对了，要不要听个冷笑话？" },
+    { name: "提纳里", voice: "雨林的草木皆有灵性，探险之时，切勿惊扰自然。" },
+    { name: "流浪者", voice: "过往皆为虚妄，如今我只为自己而活。别来干涉我的事。" },
+    { name: "申鹤", voice: "红尘羁绊，虽扰人心，却也别样温暖。多谢你，旅行者。" }
+  ],
+  star4: [
+    { name: "行秋", voice: "书中自有黄金屋，江湖侠义在心中。" },
+    { name: "香菱", voice: "美食能治愈一切，旅行者，快来尝尝我的新菜式！" },
+    { name: "班尼特", voice: "虽然运气不太好，但我绝不会放弃！一起加油吧！" },
+    { name: "菲谢尔", voice: "断罪之皇女，降临于此！凡人们，臣服于吾之荣光吧！" },
+    { name: "诺艾尔", voice: "只要你需要，我随时都在！我会努力成为合格的骑士！" },
+    { name: "砂糖", voice: "生物炼金术还有很多值得研究的地方，一起探索吧！" },
+    { name: "重云", voice: "妖邪之物，必被我尽数驱除！" },
+    { name: "九条裟罗", voice: "为将军大人效力，是我毕生的使命。" },
+    { name: "凝光", voice: "财富与权力，皆是实现目标的工具。" },
+    { name: "云堇", voice: "戏曲之美，愿与你一同细细品味。" },
+    { name: "久岐忍", voice: "麻烦事都交给我，放心好了。" },
+    { name: "多莉", voice: "只要价钱合适，什么生意都能谈~" }
+  ],
+  star3: [
+    { name: "安柏", voice: "我是西风骑士团侦察骑士安柏！今后请多指教啦！" },
+    { name: "凯亚", voice: "旅途辛苦了，要不要喝一杯，放松一下？" },
+    { name: "丽莎", voice: "哎呀，辛苦你了，要不要来我这里休息一下~" }
+  ]
+}
+
+// 搞笑本地回复库
+const jokeReplies = {
+  "神里绫华的狗是什么梗": [
+    "就是指被绫华大小姐迷得晕头转向，心甘情愿当小狗的旅行者啦！",
+    "神里绫华太美了，玩家自愿成为她的修勾，摇尾巴那种~",
+    "绫华跳舞那一刻，在座各位都自动获得狗牌一枚。"
+  ],
+  "抽卡怎么容易出金": [
+    "建议先洗手，再洗脸，再洗心革面，然后……该非还是非。",
+    "大喊一声‘米哈游我是你爹’，出金概率+0.0001%。",
+    "别问了，这个模拟器是唯一能让你稳定出金的地方。"
+  ],
+  "钟离为什么是人权卡": [
+    "有钟离=开无敌挂，没钟离=被怪物追着打。",
+    "盾比脸皮还厚，大世界体验直接封神。",
+    "璃月岩王帝君，退休后依然在保护每一位废柴旅行者。"
+  ],
+  "万叶强度怎么样": [
+    "聚怪减抗增伤一条龙，深渊战神，抽到就是赚到。",
+    "铁打的辅助，流水的C，万叶永远在T0。",
+    "一个E技能直接让全队起飞，谁用谁知道。"
+  ],
+  "雷电将军为什么叫煮饭婆": [
+    "因为她天天宅在一心净土煮饭，不怎么出门打架。",
+    "原本是威严将军，结果被玩家玩成了厨房煮饭婆。",
+    "一心净土不开火，难道还能外卖吗？"
+  ],
+  "胡桃配队推荐": [
+    "胡桃+行秋+钟离+砂糖，蒸发乱杀，想死都难。",
+    "只要盾够厚，胡桃就能戳到天荒地老。",
+    "护摩之杖+血牛流，伤害高到怪物怀疑人生。"
+  ],
+  "芙宁娜怎么玩": [
+    "开E进场，疯狂跳舞，队友输出，你负责美丽。",
+    "芙宁娜：我负责唱歌，你们负责死。",
+    "全队伤害爆炸，她负责当戏精，完美。"
+  ],
+  "原神萌新入门攻略": [
+    "先抽钟离，再抽万叶，游戏体验直接拉满。",
+    "别乱抽常驻池！别乱抽常驻池！别乱抽常驻池！",
+    "前期做任务，开神像，捡宝箱，慢慢玩别着急。"
+  ]
+}
+
+// ✅ 修复朗读：去掉cancel，改为队列依次播放
+function speak(text) {
+  if (!window.speechSynthesis) return;
+  const utter = new SpeechSynthesisUtterance(text);
+  utter.lang = 'zh-CN';
+  utter.rate = 0.95;
+  utter.pitch = 1.0;
+  utter.volume = 1.0;
+  // 关键：不cancel，直接加入队列
+  window.speechSynthesis.speak(utter);
+}
+
+let gachaHistory = JSON.parse(localStorage.getItem("gachaHistory") || "[]")
+let totalCount = Number(localStorage.getItem("totalCount") || 0)
+let fiveCount = Number(localStorage.getItem("fiveCount") || 0)
+let fourCount = Number(localStorage.getItem("fourCount") || 0)
+
+function updateCount() {
+  document.getElementById("totalCount").textContent = totalCount
+  document.getElementById("fiveCount").textContent = fiveCount
+  document.getElementById("fourCount").textContent = fourCount
+  document.getElementById("modalTotal").textContent = totalCount
+  document.getElementById("modalFive").textContent = fiveCount
+  document.getElementById("modalFour").textContent = fourCount
+}
+
+function randomChar(star){
+  const list = star === 5 ? characterData.star5 : star === 4 ? characterData.star4 : characterData.star3
+  return list[Math.floor(Math.random() * list.length)]
+}
+
+function singleDraw(){
+  const r = Math.random()
+  if(r < 0.06) return {star:5, ...randomChar(5)}
+  if(r < 0.32) return {star:4, ...randomChar(4)}
+  return {star:3, ...randomChar(3)}
+}
+
+function tenDraw(){
+  let list=[], has5=false
+  for(let i=0;i<10;i++){
+    const o = singleDraw()
+    if(o.star===5) has5=true
+    list.push(o)
+  }
+  if(!has5) list[Math.floor(Math.random()*10)] = {star:5, ...randomChar(5)}
+  return list
+}
+
+function showCards(list){
+  const el=document.getElementById("result")
+  el.innerHTML=""
+  list.forEach((item,i)=>{
+    const div=document.createElement("div")
+    div.className="item star"+item.star
+    div.innerHTML=`<div class="star-text">★${item.star}</div><div class="name">${item.name}</div>`
+    el.appendChild(div)
+    setTimeout(()=>div.classList.add("show"), i*120)
+  })
+
+  list.forEach(it=>{
+    totalCount++
+    if(it.star===5) fiveCount++
+    if(it.star===4) fourCount++
+  })
+  gachaHistory.unshift(list)
+  if(gachaHistory.length>50) gachaHistory = gachaHistory.slice(0,50)
+  saveData()
+  updateCount()
+
+  setTimeout(()=>{
+    list.forEach(item => {
+      if(item.star === 5) sendRoleVoice(item.name, item.voice)
+    })
+  }, list.length * 120 + 300)
+}
+
+function saveData(){
+  localStorage.setItem("gachaHistory", JSON.stringify(gachaHistory))
+  localStorage.setItem("totalCount", totalCount)
+  localStorage.setItem("fiveCount", fiveCount)
+  localStorage.setItem("fourCount", fourCount)
+}
+
+function drawSingle(){ showCards([singleDraw()]) }
+function drawTen(){ showCards(tenDraw()) }
+
+function clearAllData(){
+  if(!confirm("确定清空所有抽卡记录和统计？")) return
+  gachaHistory=[];totalCount=0;fiveCount=0;fourCount=0
+  saveData();updateCount();document.getElementById("result").innerHTML=""
+  // 清空时也停止朗读
+  if(window.speechSynthesis) window.speechSynthesis.cancel();
+}
+
+function openHistory(){
+  const box = document.getElementById("historyContent")
+  box.innerHTML = gachaHistory.map((g,idx)=>`
+    <div class="history-item-modal">
+      <div style="color:#94a3b8;margin-bottom:4px;">第 ${gachaHistory.length-idx} 抽</div>
+      <div>${g.map(x=>`<span style="color:${x.star==5?'#ffb900':x.star==4?'#c084fc':'#9ca3af'};margin-right:8px;">★${x.star} ${x.name}</span>`).join("")}</div>
+    </div>
+  `).join("") || "<div style='text-align:center;color:#94a3b8;padding:20px;'>暂无记录</div>"
+  document.getElementById("historyModal").classList.add("show")
+  updateCount()
+}
+
+function closeHistory(){ document.getElementById("historyModal").classList.remove("show") }
+
+function sendRoleVoice(name, voice){
+  const box = document.getElementById("chat-box")
+  box.innerHTML += `<div class="msg system">🎉 恭喜获得 ${name}：${voice}</div>`
+  box.scrollTop = box.scrollHeight
+  speak(voice);
+}
+
+// 快捷搞笑回复
+function sendQuick(text){
+  const box = document.getElementById("chat-box")
+  box.innerHTML += `<div class="msg user">${text}</div>`
+
+  let replies = jokeReplies[text] || ["这个问题我还没想好梗哦~"]
+  let reply = replies[Math.floor(Math.random() * replies.length)]
+
+  setTimeout(()=>{
+    box.innerHTML += `<div class="msg ai">${reply}</div>`
+    box.scrollTop = box.scrollHeight
+  }, 300)
+}
+
+// 手动输入
+function sendAI(){
+  const i = document.getElementById("prompt")
+  const q = i.value.trim()
+  if(!q) return
+  i.value=""
+
+  const box = document.getElementById("chat-box")
+  box.innerHTML += `<div class="msg user">${q}</div>`
+  setTimeout(()=>{
+    box.innerHTML += `<div class="msg ai">旅行者我收到啦！</div>`
+    box.scrollTop = box.scrollHeight
+  }, 300)
+}
+
+// 启动原神（带提示框 + 官网跳转）
+function launchGenshin(){
+  if(confirm("未检测到原神客户端，是否前往原神官网？")){
+    window.open("https://ys.mihoyo.com/main/", "_blank")
+  }
+}
+
+// 原神官网统一地址
+function openOfficial(){
+  window.open("https://ys.mihoyo.com/main/", "_blank")
+}
+
+updateCount()
+</script>
+</body>
+</html>
